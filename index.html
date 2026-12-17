@@ -1995,6 +1995,7 @@ video.playsInline=true;
 let stream,detector,active=false,generation=0,pinched=false,point,lastSeen=0,lastFrame=0;
 let startupTimer, startupDeadline;
 function stop(){
+  endMotionPreview();
   clearInterval(startupTimer);
   clearTimeout(startupDeadline);
 
@@ -2203,6 +2204,8 @@ function track(now){
 // Prepare only the files here. Camera access always starts with the Allow button.
 // A completed part survives a stalled connection and a page reload.
 let preparedHands, downloadedBytes=0, expectedBytes=0;
+// Retain validated pieces across retries, even when the HTTP cache is disabled.
+const completedParts=new Map();
 async function downloadHands(priority){
   downloadedBytes=0;
   expectedBytes=0;
@@ -2217,7 +2220,7 @@ async function downloadHands(priority){
       let timeout;
       function watch(){
         clearTimeout(timeout);
-        timeout=setTimeout(cancel,20000);
+        timeout=setTimeout(cancel,35000);
       }
       try{
         watch();
@@ -2267,12 +2270,17 @@ async function downloadHands(priority){
     const groups=[parts['hand.task'],parts[engine.pathname.split('/').pop()]];
     const queue=groups.flat();
     expectedBytes=downloadedBytes+204284+queue.reduce((n,part)=>n+part[1],0);
-    const data=new Map();
+    const data=completedParts;
     async function worker(){
       while(queue.length&&!controller.signal.aborted){
         const [digest]=queue.shift();
         const url=new URL(digest.slice(0,16)+'.bin',base);
-        data.set(digest,await fetchBytes(url,digest));
+        if(data.has(digest)){
+          bytes.set(url.href,data.get(digest).byteLength);
+          downloadedBytes=[...bytes.values()].reduce((a,b)=>a+b,0);
+        }else{
+          data.set(digest,await fetchBytes(url,digest));
+        }
       }
     }
     const [script]=await Promise.all([loader,...Array.from({length:4},worker)]);
@@ -2281,6 +2289,7 @@ async function downloadHands(priority){
       return new Response(compressed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     }
     const [weights,binary]=await Promise.all(groups.map(unpack));
+    completedParts.clear();
     return {weights,binary,loader:script,HandLandmarker};
   }finally{
     controller.abort();
@@ -2314,6 +2323,70 @@ if(!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType))
 camera.addEventListener('pointerenter',()=>prepareHands('auto'),{once:true});
 camera.addEventListener('focus',()=>prepareHands('auto'),{once:true});
 
+// While the landmark model downloads, use coarse motion only for the magnet.
+// No video frames leave this function, and motion cannot trigger a click.
+let motionFrame=0;
+function endMotionPreview(){
+  cancelAnimationFrame(motionFrame);
+  motionFrame=0;
+  dot.hidden=true;
+  releasePalm();
+}
+function previewMotion(id){
+  if(reduce())return;
+  const surface=document.createElement('canvas');
+  const width=surface.width=64, height=surface.height=48;
+  const context=surface.getContext('2d',{willReadFrequently:true});
+  if(!context)return;
+  let previousFrame, lastSample=0, lastMotion=0, cursor;
+  function sample(now){
+    if(id!==generation||active)return;
+    motionFrame=requestAnimationFrame(sample);
+    if(now-lastSample<66)return;
+    lastSample=now;
+    if(!canPlay()||video.readyState<2){
+      dot.hidden=true;
+      releasePalm();
+      previousFrame=cursor=null;
+      return;
+    }
+    context.drawImage(video,0,0,width,height);
+    const pixels=context.getImageData(0,0,width,height).data;
+    const prior=previousFrame;
+    previousFrame=pixels;
+    if(!prior)return;
+    let count=0,sumX=0,sumY=0;
+    for(let y=1;y<height-1;y++){
+      for(let x=1;x<width-1;x++){
+        const i=(y*width+x)*4;
+        const delta=Math.abs(pixels[i]-prior[i])+Math.abs(pixels[i+1]-prior[i+1])+Math.abs(pixels[i+2]-prior[i+2]);
+        if(delta<90)continue;
+        count++;
+        sumX+=x;
+        sumY+=y;
+      }
+    }
+    // Ignore sensor noise and whole-frame lighting changes.
+    if(count<12||count>width*height*.32){
+      if(now-lastMotion>380){
+        cursor=null;
+        dot.hidden=true;
+        releasePalm();
+      }
+      return;
+    }
+    lastMotion=now;
+    const x=clamp((.86-sumX/count/width)/.72,0,1)*innerWidth;
+    const y=clamp((sumY/count/height-.12)/.76,0,1)*innerHeight;
+    cursor=cursor?{x:cursor.x*.45+x*.55,y:cursor.y*.45+y*.55}:{x,y};
+    dot.hidden=false;
+    dot.style.left=cursor.x+'px';
+    dot.style.top=cursor.y+'px';
+    attract(cursor.x,cursor.y);
+  }
+  motionFrame=requestAnimationFrame(sample);
+}
+
 const enableCamera=async()=>{
   if(camera.ariaPressed==='true'){stop();return}
   const id=++generation;
@@ -2326,16 +2399,22 @@ const enableCamera=async()=>{
     if(id!==generation){input.getTracks().forEach(t=>t.stop());return}
     stream=input;input.getVideoTracks()[0].onended=()=>{if(stream===input)stop()};
     video.srcObject=input;
+    const ready=prepareHands('auto');
+    await video.play();
+    if(id!==generation)return;
     stage='model';
-    hint.textContent=text('正在加载手势模型…','Loading the hand tracking model…');
-
-    startupTimer=setInterval(()=>{
+    previewMotion(id);
+    function showProgress(){
       if(id!==generation||active)return;
-      if(!expectedBytes)return;
-      const percent=Math.min(99,Math.floor(100*downloadedBytes/expectedBytes));
-      hint.textContent=text('手势准备中 ','Preparing gestures ')+percent+text('% · 可继续浏览','% · Keep browsing');
-    },350);
-    const [files]=await Promise.all([prepareHands('auto'),video.play()]);
+      const percent=expectedBytes?Math.min(99,Math.floor(100*downloadedBytes/expectedBytes)):0;
+      const label=motionFrame&&layer.hidden
+        ?text('挥手吸引挂件 · 完整手势 ','Wave to attract · Full tracking ')
+        :text('手势准备中 ','Preparing gestures ');
+      hint.textContent=label+percent+'%';
+    }
+    showProgress();
+    startupTimer=setInterval(showProgress,350);
+    const files=await ready;
     if(id!==generation)return;
     startupDeadline=setTimeout(()=>{
       if(id!==generation||active)return;
@@ -2347,6 +2426,7 @@ const enableCamera=async()=>{
     clearInterval(startupTimer);
     clearTimeout(startupDeadline);
 
+    endMotionPreview();
     detector=model;
     active=true;
     tip();
@@ -2362,7 +2442,7 @@ const enableCamera=async()=>{
 };
 window.addEventListener('pagehide',stop);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.hidden&&(active||trial))stop()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.hidden&&camera.ariaPressed==='true')stop()},true);
 
 
 const text=(cn,english)=>en()?english:cn;
