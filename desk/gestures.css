@@ -1,0 +1,42 @@
+.glass-hand{position:fixed;left:0;top:0;z-index:97;pointer-events:none;filter:drop-shadow(4px 9px 6px #29190440);will-change:transform}
+#pointer{width:14px;height:14px;background:#fff8;box-shadow:0 0 0 2px #52422d80}
+#tools [hidden],.glass-hand[hidden],.print-note[hidden]{display:none!important}
+#tools:has(#camera[aria-pressed=true]){gap:8px;padding:3px 7px;background:#fff8eaee;box-shadow:0 2px 6px #402c1b28}
+#tools:has(#camera[aria-pressed=true]) button{white-space:nowrap}
+#tools:has(#camera[aria-pressed=true]) button:nth-child(3){background:#faca38;border-radius:20px;padding-inline:12px}
+#gesture-guide{padding:32px 34px 22px;width:min(470px,94vw);border:1px solid #fff6e9;background:linear-gradient(135deg,#fffaf1,#ecdfcc);color:#261f18;border-radius:18px;box-shadow:0 22px 52px #25190961}
+#gesture-guide::backdrop{background:#281d1255;backdrop-filter:blur(5px)}
+#gesture-guide small{font:700 10px Arial;letter-spacing:.16em}
+#gesture-guide h2{font-size:clamp(22px,4vw,31px);letter-spacing:-.04em;margin:18px 0 22px}
+#gesture-guide button{border:0;font-weight:bold;cursor:pointer;color:inherit}
+#gesture-guide .dismiss{position:absolute;top:15px;right:17px;width:33px;height:33px;border-radius:50%;background:#2017090b;font-size:20px}
+.moves div{display:grid;grid-template-columns:24px 90px 1fr;align-items:center;gap:6px;border-top:1px solid #4f331a36;padding:16px 0;font-size:14px}
+.moves b{font:12px monospace;color:#826d52}
+.moves span{font-size:13px;line-height:1.5}
+.choices{display:flex;gap:9px;margin-top:17px}
+.choices button{padding:13px 8px;border-radius:7px;flex:1;background:#ffc71b}
+.choices .try{background:#25231f;color:#fff6e9!important}
+#gesture-guide p{font-size:11px;margin:14px 0 0;color:#645849}
+.pegboard .object.lifted .hook{opacity:0}
+.pegboard .object .hook{transition:opacity .16s}
+.tag-back{display:none;position:absolute;inset:0;padding:7%;border-radius:9%;background:#ffc528;box-shadow:inset 1px 1px #fff7,var(--shade)}
+.tag-back img{width:100%;height:86%;object-fit:cover;border:5px solid #fffcf3;transform:rotate(-3deg);box-shadow:1px 4px 7px #40250655}
+.tag-back i{display:block;text-align:center;margin-top:6%;font:italic 22px Georgia}
+.flipped .tag-back{display:block}
+.flipped .tag-body{visibility:hidden}
+.works-file.pulling .file-inner,.contact-card.pulling .airmail{translate:0 var(--pull);background:#fff9ed;box-shadow:2px 6px 10px #321e0e44}
+#modalContent .snapshots .turn-print{display:block;margin:8px auto 0;font-size:12px;border-bottom:1px solid}
+.print-note{position:absolute;inset:0;display:grid;place-content:center;background:var(--paper-grain),#fffaf1;color:#322719;padding:24px;z-index:12;rotate:-2deg;box-shadow:0 2px 7px #301e1740;font:18px/1.8 'Kaiti SC',serif}
+.print-note:after{content:'Evian Zhou';font:italic 18px Georgia;margin-top:25px}
+body:has(.modal-layer:not([hidden])) #tools:has(#camera[aria-pressed=true]){visibility:visible;position:fixed;top:auto;bottom:3px;left:8px;transform:none;z-index:96}
+body:has(.modal-layer:not([hidden])) #tools :is(#reset,button:nth-child(3)){display:none}
+@media(max-aspect-ratio:6/5){#tools{flex-wrap:wrap;max-width:94vw}#hint{max-width:85vw}}
+@media(max-width:480px){#gesture-guide{padding:26px 20px}.moves div{grid-template-columns:18px 75px 1fr}}
+
+
+.pegboard .object{transition:rotate 210ms ease-out}
+.high-five{position:fixed;pointer-events:none;z-index:105;translate:-50% -50%;rotate:-8deg;background:#ffcb19;color:#241e16;padding:10px 17px;border:2px solid currentColor;border-radius:50%;box-shadow:2px 4px 0 #241e16;font:italic 900 22px Georgia,serif;white-space:nowrap;animation:five-stamp 980ms both}
+.high-five i{position:absolute;left:50%;top:50%;height:19px;width:4px;border-radius:3px;background:#ffcb19;box-shadow:0 0 0 1px #412c14}
+.high-five i:nth-child(even){height:10px;background:#fff8dc}
+@keyframes five-stamp{0%{scale:.55;opacity:0}16%{scale:1.12;opacity:1}28%,75%{scale:1;opacity:1}100%{scale:.97;opacity:0}}
+@media(prefers-reduced-motion:reduce){.pegboard .object{transition:none}.high-five{animation:none}}
