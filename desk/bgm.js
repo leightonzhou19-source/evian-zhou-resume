@@ -3,7 +3,7 @@ const music = document.createElement('audio');
 music.id = 'site-bgm';
 music.src = './assets/site-bgm.m4a';
 music.loop = true;
-music.preload = 'metadata';
+music.preload = 'none';
 music.volume = 0;
 document.body.append(music);
 

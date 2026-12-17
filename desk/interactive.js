@@ -592,7 +592,8 @@ function dock(){
 drift.onclick=()=>floating?resetWall():floatAll();
 const back=document.createElement('span');
 back.className='tag-back';back.setAttribute('aria-hidden','true');
-back.innerHTML='<img src="./assets/evian-photo.png" alt=""><i>Evian Zhou</i>';about.append(back);
+back.innerHTML='<img alt="" decoding="async"><i>Evian Zhou</i>';about.append(back);
+const backPhoto=back.querySelector('img');
 function finishPlay(d,cancel){
  const {item,dx=0,dy=0,moved}=d;
  item.classList.remove('pulling');item.style.removeProperty('--pull');
@@ -606,7 +607,8 @@ function finishPlay(d,cancel){
  const extract=(item===file||item===mail)&&dy< -65&&Math.abs(dy)>Math.abs(dx);
  const s=state(item);
  if(flip){
-  about.classList.toggle('flipped');
+  const flipped=about.classList.toggle('flipped');
+  if(flipped&&!backPhoto.hasAttribute('src'))backPhoto.src='./assets/evian-photo-web.jpg';
   if(!reduce())about.animate([{transform:item.style.transform},{transform:'translate('+s.x+'px,'+s.y+'px) rotateY(90deg)'},{transform:'translate('+s.x+'px,'+s.y+'px) rotateY(0deg)'}],{duration:390,easing:'ease-out'});
  }else if(extract){
   states.delete(item);item.classList.remove('lifted');settle(item,5);item.click();return;

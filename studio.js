@@ -10,7 +10,7 @@ const studio = (() => {
 
   function album(img) {
     const photos = [
-      ['evian-photo.png','KING GNU现场 音乐是生活的解药','KING GNU live · Music is the antidote to life'],
+      ['evian-photo-web.jpg','KING GNU现场 音乐是生活的解药','KING GNU live · Music is the antidote to life'],
       ['life-arena.jpg','金铲铲，再来一局！','One more round!'],
       ['life-jazz.jpg','日本JazzFes 有菅野洋子！','Japan Jazz Fes · Yoko Kanno was there!'],
       ['life-live.jpg','日音还是要听现场','Japanese music, live'],
