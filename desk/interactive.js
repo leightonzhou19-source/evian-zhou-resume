@@ -159,7 +159,12 @@ const video=document.createElement('video');
 video.muted=true;
 video.playsInline=true;
 let stream,detector,active=false,generation=0,pinched=false,point,lastSeen=0,lastFrame=0;
+let startupTimer, startupDeadline, startupAbort;
 function stop(){
+  clearTimeout(startupTimer);
+  clearTimeout(startupDeadline);
+  startupAbort?.abort();
+  startupAbort=null;
   if(modalGrip)modalGrip.deck.style.translate='';
   swipeTrail.length=0;backUntil=0;trial=false;previous=[];hands.forEach(h=>h.hide());modalGrip=null;pinched=false;
   generation++;
@@ -360,18 +365,40 @@ const enableCamera=async()=>{
   const id=++generation;
   camera.ariaPressed='true';
   language();
-  hint.textContent=en()?'Starting local tracking…':'正在启动本地识别…';
+  hint.textContent=text('等待摄像头授权…','Waiting for camera permission…');
+  let stage='camera';
   try{
     const input=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
     if(id!==generation){input.getTracks().forEach(t=>t.stop());return}
     stream=input;input.getVideoTracks()[0].onended=()=>{if(stream===input)stop()};
     video.srcObject=input;
-    await video.play();if(id!==generation)return;
-    const {FilesetResolver,HandLandmarker}=await import('./vision_bundle.mjs');
-    const wasm=await FilesetResolver.forVisionTasks(new URL('./wasm',import.meta.url).href);
+    stage='model';
+    hint.textContent=text('正在加载手势模型…','Loading the hand tracking model…');
+    const controller=new AbortController();
+    startupAbort=controller;
+    startupTimer=setTimeout(()=>{
+      if(id===generation&&!active)hint.textContent=text('首次加载模型较慢，可以继续等候或关闭手势','First load is taking a while. You can wait or stop.');
+    },8000);
+    startupDeadline=setTimeout(()=>{
+      if(id!==generation||active)return;
+      stop();
+      hint.textContent=text('模型加载超时。可重试，或使用鼠标和触控','Model loading timed out. Retry or use mouse and touch.');
+    },90000);
+    const modelBytes=fetch(new URL('./hand.task',import.meta.url),{signal:controller.signal}).then(async response=>{
+      if(!response.ok)throw new Error('Hand model HTTP '+response.status);
+      return new Uint8Array(await response.arrayBuffer());
+    });
+    const runtime=import('./vision_bundle.mjs').then(async ({FilesetResolver,HandLandmarker})=>({
+      wasm:await FilesetResolver.forVisionTasks(new URL('./wasm',import.meta.url).href),
+      HandLandmarker
+    }));
+    const [{wasm,HandLandmarker},modelAssetBuffer]=await Promise.all([runtime,modelBytes,video.play()]);
     if(id!==generation)return;
-    const model=await HandLandmarker.createFromOptions(wasm,{baseOptions:{modelAssetPath:new URL('./hand.task',import.meta.url).href},runningMode:'VIDEO',numHands:2});
+    const model=await HandLandmarker.createFromOptions(wasm,{baseOptions:{modelAssetBuffer},runningMode:'VIDEO',numHands:2});
     if(id!==generation){model.close();return}
+    clearTimeout(startupTimer);
+    clearTimeout(startupDeadline);
+    startupAbort=null;
     detector=model;
     active=true;
     tip();
@@ -379,7 +406,9 @@ const enableCamera=async()=>{
   }catch(err){
     if(id!==generation)return;
     stop();
-    hint.textContent=en()?'Camera unavailable. Use touch or mouse.':'摄像头暂不可用，可点击或拖动';
+    hint.textContent=stage==='camera'
+      ?text('摄像头暂不可用，可点击或拖动','Camera unavailable. Use touch or mouse.')
+      :text('手势模型加载失败，请重试','Hand tracking model failed to load. Try again.');
     console.warn(err);
   }
 };
