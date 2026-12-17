@@ -209,7 +209,7 @@ video.playsInline=true;
 let stream,detector,active=false,generation=0,pinched=false,point,lastSeen=0,lastFrame=0;
 let startupTimer, startupDeadline;
 function stop(){
-  clearTimeout(startupTimer);
+  clearInterval(startupTimer);
   clearTimeout(startupDeadline);
 
   if(modalGrip)modalGrip.deck.style.translate='';
@@ -415,14 +415,24 @@ function track(now){
 }
 
 // Prepare only the files here. Camera access always starts with the Allow button.
-let preparedHands;
+let preparedHands, downloadedBytes=0;
 async function downloadHands(priority) {
+  downloadedBytes=0;
   const controller=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),85000);
   async function read(url){
     const result=await fetch(url,{priority,signal:controller.signal,cache:'force-cache'});
     if(!result.ok)throw new Error('Gesture resource HTTP '+result.status);
-    return result.arrayBuffer();
+    if(!result.body)return result.arrayBuffer();
+    const reader=result.body.getReader();
+    const chunks=[];
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      downloadedBytes+=value.byteLength;
+      chunks.push(value);
+    }
+    return new Blob(chunks).arrayBuffer();
   }
   try{
     const model=read(new URL('./hand.task',import.meta.url));
@@ -458,9 +468,9 @@ async function createDetector({weights,binary,loader,HandLandmarker}){
   }
 }
 const connection=navigator.connection;
-if(!connection?.saveData&&!['slow-2g','2g','3g'].includes(connection?.effectiveType)){
+if(!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType)){
   window.addEventListener('load',()=>setTimeout(()=>{
-    if(!document.hidden&&layer.hidden)prepareHands();
+    if(!document.hidden)prepareHands();
   },1200),{once:true});
 }
 camera.addEventListener('pointerenter',()=>prepareHands('auto'),{once:true});
@@ -481,9 +491,13 @@ const enableCamera=async()=>{
     stage='model';
     hint.textContent=text('正在加载手势模型…','Loading the hand tracking model…');
 
-    startupTimer=setTimeout(()=>{
-      if(id===generation&&!active)hint.textContent=text('首次加载模型较慢，可以继续等候或关闭手势','First load is taking a while. You can wait or stop.');
-    },8000);
+    startupTimer=setInterval(()=>{
+      if(id!==generation||active)return;
+      // Both runtime variants are about 9.6 MB, plus the model and loader.
+      const estimatedBytes=17597200;
+      const percent=Math.min(99,Math.floor(100*downloadedBytes/estimatedBytes));
+      hint.textContent=text('手势准备中 ','Preparing gestures ')+percent+'%';
+    },350);
     startupDeadline=setTimeout(()=>{
       if(id!==generation||active)return;
       stop();
@@ -493,7 +507,7 @@ const enableCamera=async()=>{
     if(id!==generation)return;
     const model=await createDetector(files);
     if(id!==generation){model.close();return}
-    clearTimeout(startupTimer);
+    clearInterval(startupTimer);
     clearTimeout(startupDeadline);
 
     detector=model;
