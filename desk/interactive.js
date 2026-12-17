@@ -90,13 +90,61 @@ fitBoard();
 window.addEventListener('resize',fitBoard);
 new ResizeObserver(position).observe(board);
 function resetWall(){
-  dock();stack=16;
+  dock();clearBoardAim();stack=16;
   drag=null;
   items.forEach((item,i)=>settle(item,i%2?9:-7));
 }
 reset.onclick=resetWall;
-function pick(x,y){
-  return document.elementFromPoint(x,y)?.closest('.pegboard .object');
+let handTarget=null, boardAim=null, closingAt=null, lastAimRatio=1;
+const aimReady=.68;
+const boardPinch=.38;
+const boardRelease=.47;
+const aimLockMs=520;
+
+function showHandTarget(item){
+  if(handTarget===item)return;
+  handTarget?.classList.remove('hand-target');
+  handTarget=item;
+  handTarget?.classList.add('hand-target');
+  dot.classList.toggle('targeted',!!item);
+}
+function clearBoardAim(){
+  boardAim=null;
+  closingAt=null;
+  lastAimRatio=1;
+  showHandTarget(null);
+}
+function nearbyCard(x,y,hit){
+  const direct=hit?.closest('.pegboard .object');
+  if(direct)return direct;
+  if(!board.contains(hit)||hit.closest('button,a'))return null;
+  const padding=clamp(19*boardScale,10,24);
+  let best=null,closest=Infinity;
+  for(const item of items){
+    const box=item.getBoundingClientRect();
+    const distance=Math.hypot(x-clamp(x,box.left,box.right),y-clamp(y,box.top,box.bottom));
+    const score=distance-(item===handTarget?4:0);
+    if(distance<=padding&&score<closest){
+      best=item;
+      closest=score;
+    }
+  }
+  return best;
+}
+function aimAtCard(px,py,hit,ratio,now){
+  if(!layer.hidden||document.body.classList.contains('inspecting')){
+    clearBoardAim();
+    return;
+  }
+  if(pinched||drag)return;
+  if(ratio>=aimReady)closingAt=null;
+  else if(closingAt===null||lastAimRatio-ratio>.06)closingAt=now;
+  lastAimRatio=ratio;
+  const locking=closingAt!==null&&now-closingAt<=aimLockMs;
+  if(locking&&boardAim&&Math.hypot(px-boardAim.x,py-boardAim.y)<92)return;
+  const item=nearbyCard(px,py,hit);
+  boardAim=item?{item,x:px,y:py}:null;
+  showHandTarget(item);
 }
 function start(x,y,item,hand){
  releasePalm();burst?.remove();
@@ -109,7 +157,7 @@ function move(x,y){
   if(!drag)return;
   const {item}=drag;
   const dx=(x-drag.x)/boardScale,dy=(y-drag.y)/boardScale;
-  if(Math.hypot(dx,dy)*boardScale<(drag.hand?19:6)&&!drag.moved)return;
+  if(Math.hypot(dx,dy)*boardScale<(drag.hand?clamp(32*boardScale,21,34):6)&&!drag.moved)return;
   drag.moved=true;
   if(trial||active){
     Object.assign(drag,{dx,dy,angle:clamp(-dx*.08,-12,12)});
@@ -183,7 +231,7 @@ function stop(){
   language();
 }
 let peaceAt=0,peaceHeld=false;
-let previous=[],poseTime=0,modalGrip=null,handHover=null;
+let previous=[],poseTime=0,modalGrip=null;
 // Camera coordinates are mirrored: increasing x moves toward screen left.
 let swipeTrail=[],backUntil=0;
 function swipeBack(frames,gestures,now){
@@ -201,7 +249,7 @@ function swipeBack(frames,gestures,now){
  const first=swipeTrail[0],dx=x-first.x;
  if(swipeTrail.length<2||now-first.now<90||dx<.165||Math.abs(y-first.y)>.55*dx)return false;
  swipeTrail.length=0;backUntil=now+800;
- dot.hidden=true;peaceHeld=false;peaceAt=0;
+ dot.hidden=true;clearBoardAim();peaceHeld=false;peaceAt=0;
  target.click();tip();
  return true;
 }
@@ -296,11 +344,11 @@ function readHands(raw,now){
  if(swipeBack(frames,gestures,now))return;
  if(!raw.length){
   if(modalGrip){modalGrip.deck.style.translate='';modalGrip=null}
-  if(now-lastSeen>260){if(drag?.hand)end(true);modalGrip=null;pinched=false;dot.hidden=true;peaceHeld=false;peaceAt=0;fistLock=false;openSince=fistSince=0;tip()}
+  if(now-lastSeen>260){if(drag?.hand)end(true);modalGrip=null;pinched=false;dot.hidden=true;clearBoardAim();peaceHeld=false;peaceAt=0;fistLock=false;openSince=fistSince=0;tip()}
   return;
  }
  lastSeen=now;
- const {px,py,ratio,fist,peace}=gestures[0];
+ const {px,py,x,y,ratio,fist,peace}=gestures[0];
  const both=gestures.length===2&&gestures.every(g=>g.open)&&layer.hidden;
  if(!both)openSince=0;
  else if(!floating){
@@ -314,29 +362,32 @@ function readHands(raw,now){
  }
  if(fist||both){
   if(drag?.hand)end(true);
-  dot.hidden=true;modalGrip=null;pinched=false;return;
+  dot.hidden=true;clearBoardAim();modalGrip=null;pinched=false;return;
  }
  dot.hidden=false;dot.style.left=px+'px';dot.style.top=py+'px';
  const deck=layer.hidden?null:layer.querySelector('.deck');
  if(!deck||!peace){peaceAt=0;peaceHeld=false}
  else if(!peaceAt)peaceAt=now;
  else if(!peaceHeld&&now-peaceAt>350){deck.click();peaceHeld=true}
- const target=pick(px,py);
- if(target!==handHover&&!pinched){
-  handHover=target;
-  if(target===skills&&!states.has(skills)&&!reduce())settle(skills,18);
+ const hit=document.elementFromPoint(px,py);
+ aimAtCard(px,py,hit,ratio,now);
+ if(boardAim&&closingAt!==null&&!drag?.moved){
+   dot.style.left=boardAim.x+'px';
+   dot.style.top=boardAim.y+'px';
  }
- if(!pinched&&ratio<.32&&!(deck&&peace)){
+ if(!pinched&&ratio<(boardAim?boardPinch:.32)&&!(deck&&peace)){
   pinched=true;
-  const el=document.elementFromPoint(px,py);
-  if(el===camera){stop();return}
-  if(!layer.hidden){
-   if(deck?.contains(el))modalGrip={deck,x:px,y:py};
-   else el?.closest('button')?.click();
-  }else if(el===reset||el===drift)el.click();
-  else if(!drag)start(px,py,target,true);
- }else if(pinched&&ratio>.56){
+  if(!drag&&boardAim){
+   // Finger position selects the card. Palm movement controls the drag.
+   start(x,y,boardAim.item,true);
+  }else if(hit===camera){stop();return}
+  else if(!layer.hidden){
+   if(deck?.contains(hit))modalGrip={deck,x:px,y:py};
+   else hit?.closest('button')?.click();
+  }else if(hit===reset||hit===drift||hit?.id==='bgm-toggle')hit.click();
+ }else if(pinched&&ratio>(drag?.hand?boardRelease:.56)){
   pinched=false;
+  clearBoardAim();
   if(drag?.hand)end();
   if(modalGrip&&deck===modalGrip.deck){
    deck.style.translate='';
@@ -344,10 +395,14 @@ function readHands(raw,now){
    else deck.click();
   }
   modalGrip=null;
- }else if(drag?.hand)move(px,py);
+ }else if(drag?.hand)move(x,y);
  else if(modalGrip&&deck)deck.style.translate=clamp(px-modalGrip.x,-70,70)+'px '+clamp(py-modalGrip.y,-65,65)+'px';
  dot.classList.toggle('grip',pinched);
- const message=deck?text('← 单掌左挥返回 · 比耶换照片 · 上提看背面','Swipe left to go back · V to browse · Lift to flip'):drag?.item===about?text('横拉翻面 · 松手放下','Pull sideways to turn'):drag?.item===file||drag?.item===mail?text('向上抽出查看','Pull up to open'):'';
+ let message='';
+ if(deck)message=text('← 单掌左挥返回 · 比耶换照片 · 上提看背面','Swipe left to go back · V to browse · Lift to flip');
+ else if(drag?.moved&&drag.item===about)message=text('横拉翻面 · 松手放下','Pull sideways to turn');
+ else if(drag?.moved&&(drag.item===file||drag.item===mail))message=text('向上抽出查看','Pull up to open');
+ else if(handTarget)message=text('捏合后松开，打开高亮卡片','Pinch and release to open the highlighted card');
  if(message)hint.textContent=message;else if(!poseTime||now-poseTime>450){tip();poseTime=now}
 }
 function track(now){
@@ -431,11 +486,11 @@ function tip(){
  if(active&&(!layer.hidden||document.body.classList.contains('inspecting'))){
   hint.textContent=text('← 单掌左挥返回','← Swipe left to go back');return;
  }
- if(active||trial)hint.textContent=floating?text('挥动推开挂件 · 握拳归位','Sweep to push · fist to dock'):trial?text('悬停吸引 · 双击空白处击掌','Hover to attract · double-click empty space to high five'):text('单掌停留吸引 · 前推击掌 · 双掌失重','Hold to attract · push to high five · two palms to float');
+ if(active||trial)hint.textContent=floating?text('挥动推开挂件 · 握拳归位','Sweep to push · fist to dock'):trial?text('悬停吸引 · 双击空白处击掌','Hover to attract · double-click empty space to high five'):text('对准卡片 · 捏合后松开打开','Point at a card · pinch and release to open');
 }
 function showGuide(){
  guide.innerHTML='<button class="dismiss" aria-label="'+text('关闭','Close')+'">×</button><small>EVIAN ZHOU　 /　 HANDS ON</small><h2>'+text('把手伸进洞洞板','Reach into the board')+'</h2><div class="moves"></div><div class="choices"><button class="allow">'+text('开启摄像头','Enable camera')+'</button><button class="try">'+text('鼠标 / 触控试玩','Try mouse or touch')+'</button></div><p>'+text('只在本机识别手势，不录制、不上传。','On-device tracking. No recording or uploads.')+'</p>';
- const rows=en()?[['Pinch','Grab and place · pull the yellow tag sideways'],['Swipe left','Open one hand and swipe left to go back'],['Open both hands','Hold for half a second, then sweep to push'],['Make a fist','Return everything to the board']]:[['捏合','抓起摆放，横拉黄牌翻面'],['单掌左挥','张开一只手向左挥，返回上一页'],['双掌张开','停半秒进入失重，挥手推动挂件'],['握拳','让所有挂件回到原位']];
+ const rows=en()?[['Pinch','Point at a card, then pinch and release to open it. Move your hand while pinched to drag.'],['Swipe left','Open one hand and swipe left to go back'],['Open both hands','Hold for half a second, then sweep to push'],['Make a fist','Return everything to the board']]:[['捏合','指向卡片，高亮后捏合再松开即可打开。捏住并移动手掌可拖动。'],['单掌左挥','张开一只手向左挥，返回上一页'],['双掌张开','停半秒进入失重，挥手推动挂件'],['握拳','让所有挂件回到原位']];
  rows.push(...(en()?[["High five","Open one palm and push toward the camera"],["Magnet","Hold one palm still, then move slowly to attract objects"]]:[["隔空击掌","单掌张开，快速向镜头推一下"],["手掌磁场","单掌停半秒，慢移吸引挂件，失重时更明显"]]));
  rows.forEach(([name,desc],i)=>{
   const line=document.createElement('div');
@@ -564,7 +619,7 @@ function finishPlay(d,cancel){
 let stack=16;
 new MutationObserver(()=>{
  releasePalm();burst?.remove();
- swipeTrail.length=0;if(active)tip();
+ clearBoardAim();swipeTrail.length=0;if(active)tip();
  if(!layer.hidden){
   if(trial)hands.forEach(h=>h.hide());
   const deck=layer.querySelector('.deck');

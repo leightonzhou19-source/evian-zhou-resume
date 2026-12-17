@@ -40,3 +40,10 @@ body:has(.modal-layer:not([hidden])) #tools :is(#reset,button:nth-child(3)){disp
 .high-five i:nth-child(even){height:10px;background:#fff8dc}
 @keyframes five-stamp{0%{scale:.55;opacity:0}16%{scale:1.12;opacity:1}28%,75%{scale:1;opacity:1}100%{scale:.97;opacity:0}}
 @media(prefers-reduced-motion:reduce){.pegboard .object{transition:none}.high-five{animation:none}}
+
+.pegboard .object.hand-target{
+  outline:3px solid #f7bc30;
+  outline-offset:5px;
+}
+#pointer.targeted{background:#ffcf54;box-shadow:0 0 0 2px #4b391a,0 0 0 5px #ffe89d9c}
+#pointer.targeted.grip{background:#ffb509;scale:.85}
