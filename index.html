@@ -2201,36 +2201,88 @@ function track(now){
 }
 
 // Prepare only the files here. Camera access always starts with the Allow button.
-let preparedHands, downloadedBytes=0;
-async function downloadHands(priority) {
+// A completed part survives a stalled connection and a page reload.
+let preparedHands, downloadedBytes=0, expectedBytes=0;
+async function downloadHands(priority){
   downloadedBytes=0;
+  expectedBytes=0;
+  const base=new URL('./desk/hands/', document.baseURI);
   const controller=new AbortController();
-  const deadline=setTimeout(()=>controller.abort(),85000);
-  async function read(url){
-    const result=await fetch(url,{priority,signal:controller.signal,cache:'force-cache'});
-    if(!result.ok)throw new Error('Gesture resource HTTP '+result.status);
-    if(!result.body)return result.arrayBuffer();
-    const reader=result.body.getReader();
-    const chunks=[];
-    while(true){
-      const {done,value}=await reader.read();
-      if(done)break;
-      downloadedBytes+=value.byteLength;
-      chunks.push(value);
+  const bytes=new Map();
+  async function fetchBytes(url,digest){
+    for(let attempt=0;attempt<3;attempt++){
+      const request=new AbortController();
+      const cancel=()=>request.abort();
+      controller.signal.addEventListener('abort',cancel,{once:true});
+      let timeout;
+      function watch(){
+        clearTimeout(timeout);
+        timeout=setTimeout(cancel,20000);
+      }
+      try{
+        watch();
+        const result=await fetch(url,{priority,signal:request.signal,cache:attempt?'reload':'force-cache'});
+        if(!result.ok)throw new Error('Gesture download HTTP '+result.status);
+        const reader=result.body.getReader();
+        const chunks=[];
+        let received=0;
+        while(true){
+          const {done,value}=await reader.read();
+          if(done)break;
+          watch();
+          chunks.push(value);
+          received+=value.length;
+          bytes.set(url.href,received);
+          downloadedBytes=[...bytes.values()].reduce((a,b)=>a+b,0);
+        }
+        const buffer=await new Blob(chunks).arrayBuffer();
+        if(digest){
+          const hash=await crypto.subtle.digest('SHA-256',buffer);
+          const hex=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+          if(hex!==digest)throw new Error('Gesture data check failed');
+        }
+        return buffer;
+      }catch(error){
+        if(controller.signal.aborted||attempt===2)throw error;
+      }finally{
+        clearTimeout(timeout);
+        controller.signal.removeEventListener('abort',cancel);
+      }
     }
-    return new Blob(chunks).arrayBuffer();
   }
   try{
-    const model=read(new URL('./desk/hand.task', document.baseURI));
-    const runtime=import(new URL('./desk/vision_bundle.mjs', document.baseURI)).then(async ({FilesetResolver,HandLandmarker})=>{
-      const wasm=await FilesetResolver.forVisionTasks(new URL('./desk/wasm', document.baseURI).href);
-      const [binary,loader]=await Promise.all([read(wasm.wasmBinaryPath),read(wasm.wasmLoaderPath)]);
-      return {HandLandmarker,binary,loader};
-    });
-    const [weights,files]=await Promise.all([model,runtime]);
-    return {weights,...files};
+    const bundle=import(new URL('./desk/vision_bundle.mjs', document.baseURI));
+    const useParts=typeof DecompressionStream==='function'&&!!globalThis.crypto?.subtle;
+    const manifest=useParts?fetchBytes(new URL('manifest.json',base)).then(data=>JSON.parse(new TextDecoder().decode(data))):null;
+    const [{FilesetResolver,HandLandmarker},parts]=await Promise.all([bundle,manifest]);
+    const wasm=await FilesetResolver.forVisionTasks(new URL('./desk/wasm', document.baseURI).href);
+    const loader=fetchBytes(new URL(wasm.wasmLoaderPath));
+    const model=new URL('./desk/hand.task', document.baseURI);
+    const engine=new URL(wasm.wasmBinaryPath);
+    if(!parts){
+      expectedBytes=17597200;
+      const [weights,binary,script]=await Promise.all([fetchBytes(model),fetchBytes(engine),loader]);
+      return {weights,binary,loader:script,HandLandmarker};
+    }
+    const groups=[parts['hand.task'],parts[engine.pathname.split('/').pop()]];
+    const queue=groups.flat();
+    expectedBytes=downloadedBytes+204284+queue.reduce((n,part)=>n+part[1],0);
+    const data=new Map();
+    async function worker(){
+      while(queue.length&&!controller.signal.aborted){
+        const [digest]=queue.shift();
+        const url=new URL(digest.slice(0,16)+'.bin',base);
+        data.set(digest,await fetchBytes(url,digest));
+      }
+    }
+    const [script]=await Promise.all([loader,...Array.from({length:4},worker)]);
+    async function unpack(group){
+      const compressed=new Blob(group.map(([digest])=>data.get(digest)));
+      return new Response(compressed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }
+    const [weights,binary]=await Promise.all(groups.map(unpack));
+    return {weights,binary,loader:script,HandLandmarker};
   }finally{
-    clearTimeout(deadline);
     controller.abort();
   }
 }
@@ -2279,18 +2331,17 @@ const enableCamera=async()=>{
 
     startupTimer=setInterval(()=>{
       if(id!==generation||active)return;
-      // Both runtime variants are about 9.6 MB, plus the model and loader.
-      const estimatedBytes=17597200;
-      const percent=Math.min(99,Math.floor(100*downloadedBytes/estimatedBytes));
-      hint.textContent=text('手势准备中 ','Preparing gestures ')+percent+'%';
+      if(!expectedBytes)return;
+      const percent=Math.min(99,Math.floor(100*downloadedBytes/expectedBytes));
+      hint.textContent=text('手势准备中 ','Preparing gestures ')+percent+text('% · 可继续浏览','% · Keep browsing');
     },350);
+    const [files]=await Promise.all([prepareHands('auto'),video.play()]);
+    if(id!==generation)return;
     startupDeadline=setTimeout(()=>{
       if(id!==generation||active)return;
       stop();
-      hint.textContent=text('模型加载超时。可重试，或使用鼠标和触控','Model loading timed out. Retry or use mouse and touch.');
-    },90000);
-    const [files]=await Promise.all([prepareHands('auto'),video.play()]);
-    if(id!==generation)return;
+      hint.textContent=text('手势初始化超时，请重试','Tracking timed out. Try again.');
+    },15000);
     const model=await createDetector(files);
     if(id!==generation){model.close();return}
     clearInterval(startupTimer);
