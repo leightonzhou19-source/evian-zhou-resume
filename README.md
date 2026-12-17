@@ -8,4 +8,4 @@ In repository Settings → Pages, select **Deploy from a branch**, then **main**
 
 ## Update
 
-Edit `index.html`, `style.css`, `script.js`, `i18n.js`, or the files in `assets/`, then push the changes to `main`. The site uses relative asset paths and requires no build step.
+Edit `desk/index.html` and the linked source files. Run `python3 build_home.py` to regenerate the self-contained homepage before pushing to `main`.

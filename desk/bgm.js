@@ -1,7 +1,7 @@
 const toolbar = document.querySelector('#tools');
 const music = document.createElement('audio');
 music.id = 'site-bgm';
-music.src = './assets/site-bgm.m4a';
+music.src = './assets/site-bgm.m4a?v=stream';
 music.loop = true;
 music.preload = 'none';
 music.volume = 0;
