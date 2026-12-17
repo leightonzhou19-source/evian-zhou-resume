@@ -29,7 +29,7 @@ const studio = (() => {
       const photo=i ? new Image() : img;
       photo.className='';
       photo.draggable=false;
-      if(i) photo.src='./assets/'+src;
+      previewPhoto(photo,src);
       print.append(photo,document.createElement('span'));
       deck.append(print);
       return print;
@@ -39,6 +39,7 @@ const studio = (() => {
       photos.forEach(([,zh,english],i)=>{
         const depth=(i-index+photos.length)%photos.length;
         const p=prints[i];
+        if(depth===0) sharpenPhoto(p.firstChild);
         p.style.setProperty('--depth',depth);
         p.style.setProperty('--tilt',[-2,5,-7,3,-4,1][depth]+'deg');
         p.setAttribute('aria-hidden',String(depth!==0));

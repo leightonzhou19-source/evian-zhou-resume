@@ -207,12 +207,11 @@ const video=document.createElement('video');
 video.muted=true;
 video.playsInline=true;
 let stream,detector,active=false,generation=0,pinched=false,point,lastSeen=0,lastFrame=0;
-let startupTimer, startupDeadline, startupAbort;
+let startupTimer, startupDeadline;
 function stop(){
   clearTimeout(startupTimer);
   clearTimeout(startupDeadline);
-  startupAbort?.abort();
-  startupAbort=null;
+
   if(modalGrip)modalGrip.deck.style.translate='';
   swipeTrail.length=0;backUntil=0;trial=false;previous=[];hands.forEach(h=>h.hide());modalGrip=null;pinched=false;
   generation++;
@@ -415,6 +414,58 @@ function track(now){
  if(active)requestAnimationFrame(track);
 }
 
+// Prepare only the files here. Camera access always starts with the Allow button.
+let preparedHands;
+async function downloadHands(priority) {
+  const controller=new AbortController();
+  const deadline=setTimeout(()=>controller.abort(),85000);
+  async function read(url){
+    const result=await fetch(url,{priority,signal:controller.signal,cache:'force-cache'});
+    if(!result.ok)throw new Error('Gesture resource HTTP '+result.status);
+    return result.arrayBuffer();
+  }
+  try{
+    const model=read(new URL('./hand.task',import.meta.url));
+    const runtime=import('./vision_bundle.mjs').then(async ({FilesetResolver,HandLandmarker})=>{
+      const wasm=await FilesetResolver.forVisionTasks(new URL('./wasm',import.meta.url).href);
+      const [binary,loader]=await Promise.all([read(wasm.wasmBinaryPath),read(wasm.wasmLoaderPath)]);
+      return {HandLandmarker,binary,loader};
+    });
+    const [weights,files]=await Promise.all([model,runtime]);
+    return {weights,...files};
+  }finally{
+    clearTimeout(deadline);
+    controller.abort();
+  }
+}
+function prepareHands(priority='low'){
+  if(!preparedHands){
+    preparedHands=downloadHands(priority);
+    preparedHands.catch(()=>{preparedHands=null});
+  }
+  return preparedHands;
+}
+async function createDetector({weights,binary,loader,HandLandmarker}){
+  const wasmBinaryPath=URL.createObjectURL(new Blob([binary],{type:'application/wasm'}));
+  const wasmLoaderPath=URL.createObjectURL(new Blob([loader],{type:'text/javascript'}));
+  try{
+    return await HandLandmarker.createFromOptions({wasmBinaryPath,wasmLoaderPath},{
+      baseOptions:{modelAssetBuffer:new Uint8Array(weights.slice(0))},runningMode:'VIDEO',numHands:2
+    });
+  }finally{
+    URL.revokeObjectURL(wasmBinaryPath);
+    URL.revokeObjectURL(wasmLoaderPath);
+  }
+}
+const connection=navigator.connection;
+if(!connection?.saveData&&!['slow-2g','2g','3g'].includes(connection?.effectiveType)){
+  window.addEventListener('load',()=>setTimeout(()=>{
+    if(!document.hidden&&layer.hidden)prepareHands();
+  },1200),{once:true});
+}
+camera.addEventListener('pointerenter',()=>prepareHands('auto'),{once:true});
+camera.addEventListener('focus',()=>prepareHands('auto'),{once:true});
+
 const enableCamera=async()=>{
   if(camera.ariaPressed==='true'){stop();return}
   const id=++generation;
@@ -429,8 +480,7 @@ const enableCamera=async()=>{
     video.srcObject=input;
     stage='model';
     hint.textContent=text('正在加载手势模型…','Loading the hand tracking model…');
-    const controller=new AbortController();
-    startupAbort=controller;
+
     startupTimer=setTimeout(()=>{
       if(id===generation&&!active)hint.textContent=text('首次加载模型较慢，可以继续等候或关闭手势','First load is taking a while. You can wait or stop.');
     },8000);
@@ -439,21 +489,13 @@ const enableCamera=async()=>{
       stop();
       hint.textContent=text('模型加载超时。可重试，或使用鼠标和触控','Model loading timed out. Retry or use mouse and touch.');
     },90000);
-    const modelBytes=fetch(new URL('./hand.task',import.meta.url),{signal:controller.signal}).then(async response=>{
-      if(!response.ok)throw new Error('Hand model HTTP '+response.status);
-      return new Uint8Array(await response.arrayBuffer());
-    });
-    const runtime=import('./vision_bundle.mjs').then(async ({FilesetResolver,HandLandmarker})=>({
-      wasm:await FilesetResolver.forVisionTasks(new URL('./wasm',import.meta.url).href),
-      HandLandmarker
-    }));
-    const [{wasm,HandLandmarker},modelAssetBuffer]=await Promise.all([runtime,modelBytes,video.play()]);
+    const [files]=await Promise.all([prepareHands('auto'),video.play()]);
     if(id!==generation)return;
-    const model=await HandLandmarker.createFromOptions(wasm,{baseOptions:{modelAssetBuffer},runningMode:'VIDEO',numHands:2});
+    const model=await createDetector(files);
     if(id!==generation){model.close();return}
     clearTimeout(startupTimer);
     clearTimeout(startupDeadline);
-    startupAbort=null;
+
     detector=model;
     active=true;
     tip();
@@ -489,6 +531,7 @@ function tip(){
  if(active||trial)hint.textContent=floating?text('挥动推开挂件 · 握拳归位','Sweep to push · fist to dock'):trial?text('悬停吸引 · 双击空白处击掌','Hover to attract · double-click empty space to high five'):text('对准卡片 · 捏合后松开打开','Point at a card · pinch and release to open');
 }
 function showGuide(){
+ prepareHands('auto');
  guide.innerHTML='<button class="dismiss" aria-label="'+text('关闭','Close')+'">×</button><small>EVIAN ZHOU　 /　 HANDS ON</small><h2>'+text('把手伸进洞洞板','Reach into the board')+'</h2><div class="moves"></div><div class="choices"><button class="allow">'+text('开启摄像头','Enable camera')+'</button><button class="try">'+text('鼠标 / 触控试玩','Try mouse or touch')+'</button></div><p>'+text('只在本机识别手势，不录制、不上传。','On-device tracking. No recording or uploads.')+'</p>';
  const rows=en()?[['Pinch','Point at a card, then pinch and release to open it. Move your hand while pinched to drag.'],['Swipe left','Open one hand and swipe left to go back'],['Open both hands','Hold for half a second, then sweep to push'],['Make a fist','Return everything to the board']]:[['捏合','指向卡片，高亮后捏合再松开即可打开。捏住并移动手掌可拖动。'],['单掌左挥','张开一只手向左挥，返回上一页'],['双掌张开','停半秒进入失重，挥手推动挂件'],['握拳','让所有挂件回到原位']];
  rows.push(...(en()?[["High five","Open one palm and push toward the camera"],["Magnet","Hold one palm still, then move slowly to attract objects"]]:[["隔空击掌","单掌张开，快速向镜头推一下"],["手掌磁场","单掌停半秒，慢移吸引挂件，失重时更明显"]]));
@@ -608,7 +651,10 @@ function finishPlay(d,cancel){
  const s=state(item);
  if(flip){
   const flipped=about.classList.toggle('flipped');
-  if(flipped&&!backPhoto.hasAttribute('src'))backPhoto.src='./assets/evian-photo-web.jpg';
+  if(flipped&&!backPhoto.hasAttribute('src')){
+    previewPhoto(backPhoto,'evian-photo-web.jpg');
+    sharpenPhoto(backPhoto);
+  }
   if(!reduce())about.animate([{transform:item.style.transform},{transform:'translate('+s.x+'px,'+s.y+'px) rotateY(90deg)'},{transform:'translate('+s.x+'px,'+s.y+'px) rotateY(0deg)'}],{duration:390,easing:'ease-out'});
  }else if(extract){
   states.delete(item);item.classList.remove('lifted');settle(item,5);item.click();return;

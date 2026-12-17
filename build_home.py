@@ -2,6 +2,7 @@
 from base64 import b64encode
 from pathlib import Path
 import re
+import json
 
 root = Path(__file__).resolve().parent
 template = (root / "desk/index.html").read_text()
@@ -40,6 +41,12 @@ def script_source(path):
     return hand_renderer + "\n" + source
 
 
+# Keep a small, offline-ready copy of each print and both work samples.
+previews = {
+    photo.name.replace("-preview.webp", ".jpg"):
+        "data:image/webp;base64," + b64encode(photo.read_bytes()).decode()
+    for photo in sorted((root / "assets").glob("*-preview.webp"))
+}
 html = []
 for line in template.splitlines():
     if re.match(r'\s*<(?:base\b|link rel="modulepreload")', line):
@@ -58,6 +65,7 @@ for line in template.splitlines():
                      "<style>\n" + "\n".join(style_tags) + "\n</style>"])
     if line == "</body>":
         html.extend(script_tags)
+        html.append("<script>window.photoPreviews=" + json.dumps(previews) + "</script>")
     html.append(line)
 
 (root / "index.html").write_text("\n".join(line.rstrip() for block in html for line in block.splitlines()) + "\n")
