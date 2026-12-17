@@ -209,7 +209,6 @@ video.playsInline=true;
 let stream,detector,active=false,generation=0,pinched=false,point,lastSeen=0,lastFrame=0;
 let startupTimer, startupDeadline;
 function stop(){
-  endMotionPreview();
   clearInterval(startupTimer);
   clearTimeout(startupDeadline);
 
@@ -537,70 +536,6 @@ if(!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType))
 camera.addEventListener('pointerenter',()=>prepareHands('auto'),{once:true});
 camera.addEventListener('focus',()=>prepareHands('auto'),{once:true});
 
-// While the landmark model downloads, use coarse motion only for the magnet.
-// No video frames leave this function, and motion cannot trigger a click.
-let motionFrame=0;
-function endMotionPreview(){
-  cancelAnimationFrame(motionFrame);
-  motionFrame=0;
-  dot.hidden=true;
-  releasePalm();
-}
-function previewMotion(id){
-  if(reduce())return;
-  const surface=document.createElement('canvas');
-  const width=surface.width=64, height=surface.height=48;
-  const context=surface.getContext('2d',{willReadFrequently:true});
-  if(!context)return;
-  let previousFrame, lastSample=0, lastMotion=0, cursor;
-  function sample(now){
-    if(id!==generation||active)return;
-    motionFrame=requestAnimationFrame(sample);
-    if(now-lastSample<66)return;
-    lastSample=now;
-    if(!canPlay()||video.readyState<2){
-      dot.hidden=true;
-      releasePalm();
-      previousFrame=cursor=null;
-      return;
-    }
-    context.drawImage(video,0,0,width,height);
-    const pixels=context.getImageData(0,0,width,height).data;
-    const prior=previousFrame;
-    previousFrame=pixels;
-    if(!prior)return;
-    let count=0,sumX=0,sumY=0;
-    for(let y=1;y<height-1;y++){
-      for(let x=1;x<width-1;x++){
-        const i=(y*width+x)*4;
-        const delta=Math.abs(pixels[i]-prior[i])+Math.abs(pixels[i+1]-prior[i+1])+Math.abs(pixels[i+2]-prior[i+2]);
-        if(delta<90)continue;
-        count++;
-        sumX+=x;
-        sumY+=y;
-      }
-    }
-    // Ignore sensor noise and whole-frame lighting changes.
-    if(count<12||count>width*height*.32){
-      if(now-lastMotion>380){
-        cursor=null;
-        dot.hidden=true;
-        releasePalm();
-      }
-      return;
-    }
-    lastMotion=now;
-    const x=clamp((.86-sumX/count/width)/.72,0,1)*innerWidth;
-    const y=clamp((sumY/count/height-.12)/.76,0,1)*innerHeight;
-    cursor=cursor?{x:cursor.x*.45+x*.55,y:cursor.y*.45+y*.55}:{x,y};
-    dot.hidden=false;
-    dot.style.left=cursor.x+'px';
-    dot.style.top=cursor.y+'px';
-    attract(cursor.x,cursor.y);
-  }
-  motionFrame=requestAnimationFrame(sample);
-}
-
 const enableCamera=async()=>{
   if(camera.ariaPressed==='true'){stop();return}
   const id=++generation;
@@ -617,14 +552,10 @@ const enableCamera=async()=>{
     await video.play();
     if(id!==generation)return;
     stage='model';
-    previewMotion(id);
     function showProgress(){
       if(id!==generation||active)return;
       const percent=expectedBytes?Math.min(99,Math.floor(100*downloadedBytes/expectedBytes)):0;
-      const label=motionFrame&&layer.hidden
-        ?text('挥手吸引挂件 · 完整手势 ','Wave to attract · Full tracking ')
-        :text('手势准备中 ','Preparing gestures ');
-      hint.textContent=label+percent+'%';
+      hint.textContent=text('手势准备中 ','Preparing gestures ')+percent+text('% · 可用鼠标或触控','% · Mouse and touch are available');
     }
     showProgress();
     startupTimer=setInterval(showProgress,350);
@@ -640,7 +571,6 @@ const enableCamera=async()=>{
     clearInterval(startupTimer);
     clearTimeout(startupDeadline);
 
-    endMotionPreview();
     detector=model;
     active=true;
     tip();
