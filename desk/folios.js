@@ -50,10 +50,9 @@ function decorate(){
  }
  if(page.matches('.works-modal')){
   title.textContent=label(cn,'Selected works');
-  const art=find('.rednote-art'),video=find('.work-video-player'),link=find('.rednote-work-link');
+  const art=find('.rednote-art'),link=find('.rednote-work-link');
   const gallery=document.createElement('section');gallery.className='gallery';
-  gallery.append(art,video);page.append(gallery);
-  find('.work-video-art').remove();
+  gallery.append(art);page.append(gallery);
   const cdTab=document.createElement('button');
   cdTab.type='button';cdTab.className='work-slab cd-tab';
   const name=label('CD播放器','CD Player');
@@ -64,12 +63,11 @@ function decorate(){
   clip.controls=true;clip.playsInline=true;clip.preload='none';
   clip.setAttribute('aria-label',name);clip.src='./assets/cd-player.mp4';
   cd.append(clip);gallery.append(cd);
-  const tabs=page.querySelectorAll('.work-slab');
+  const tabs=page.querySelectorAll('button.work-slab');
   function select(i){
    tabs.forEach((t,j)=>t.setAttribute('aria-pressed',String(i===j)));
-   art.hidden=i!==0;video.hidden=i!==1;cd.hidden=i!==2;link.hidden=i!==0;
-   if(i!==1)video.querySelector('video').pause();
-   if(i!==2)clip.pause();
+   art.hidden=i!==0;cd.hidden=i!==1;link.hidden=i!==0;
+   if(i!==1)clip.pause();
    else clip.play().catch(()=>{clip.preload='metadata'});
   }
   tabs.forEach((t,i)=>t.addEventListener('click',()=>select(i)));
