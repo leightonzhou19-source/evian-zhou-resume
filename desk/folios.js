@@ -52,7 +52,9 @@ function decorate(){
   title.textContent=label(cn,'Selected works');
   const art=find('.rednote-art'),link=find('.rednote-work-link');
   const gallery=document.createElement('section');gallery.className='gallery';
-  gallery.append(art);page.append(gallery);
+  const apartment=find('#apartment-preview');
+  const apartmentImage=apartment.querySelector('img');
+  gallery.append(art,apartment);page.append(gallery);
   const cdTab=document.createElement('button');
   cdTab.type='button';cdTab.className='work-slab cd-tab';
   const name=label('CD播放器','CD Player');
@@ -66,8 +68,9 @@ function decorate(){
   const tabs=page.querySelectorAll('button.work-slab');
   function select(i){
    tabs.forEach((t,j)=>t.setAttribute('aria-pressed',String(i===j)));
-   art.hidden=i!==0;cd.hidden=i!==1;link.hidden=i!==0;
-   if(i!==1)clip.pause();
+   art.hidden=i!==0;apartment.hidden=i!==1;cd.hidden=i!==2;link.hidden=i!==0;
+   if(i===1&&!apartmentImage.hasAttribute('src')) apartmentImage.src='./assets/apartment-4a-preview.jpg';
+   if(i!==2)clip.pause();
    else clip.play().catch(()=>{clip.preload='metadata'});
   }
   tabs.forEach((t,i)=>t.addEventListener('click',()=>select(i)));
