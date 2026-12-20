@@ -633,7 +633,7 @@ body:has(.modal-layer:not([hidden])) #tools :is(#reset,button:nth-child(3)){disp
 #modalContent .builder-item{grid-column:auto;padding:0;background:none;color:#251f17;border:none;min-width:0}
 #modalContent .builder-item h3,#modalContent .builder-item>span,#modalContent .builder-watch{color:inherit}
 #modalContent .builder-stats{color:#675646!important;font-size:13px!important}
-#modalContent .builder-cover{width:100%;height:auto;max-height:38vh;object-fit:contain;border-radius:5px;background:#312c27}
+#modalContent .builder-cover{width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}
 /* Portfolio sleeve */
 #modalContent .works-modal{display:grid;grid-template-columns:32% 1fr;grid-template-rows:auto auto auto 1fr;column-gap:5%;background:var(--paper-grain),linear-gradient(130deg,#e7eff1,#c8d7e0);color:#192635}
 #modalContent .works-modal .modal-head{grid-column:1/-1}
@@ -658,7 +658,7 @@ body:has(.modal-layer:not([hidden])) #tools :is(#reset,button:nth-child(3)){disp
 #modalContent .skills-track{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;overflow:visible;padding:0;margin:26px 0;scroll-snap-type:none}
 #modalContent .skill-card{all:unset;cursor:pointer;min-width:0}
 #modalContent .skill-oval{all:unset;display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 0 14px;border:1px solid #b2925f91;border-radius:32px 32px 8px 8px;color:#f0cf8c;transition:background .2s,transform .2s}
-#modalContent .skill-oval:before{content:'';display:block;position:static;width:48px;height:50px;background:currentColor;mask:var(--symbol) center/contain no-repeat;opacity:1;transform:none}
+#modalContent .skill-oval:before{content:'';display:block;position:static;width:48px;height:50px;background:currentColor;mask:var(--skill-motif) center/contain no-repeat;opacity:1;transform:none}
 #modalContent .skill-oval:after{display:none}
 #modalContent .skill-oval span{all:unset;font-size:14px;font-weight:600;text-align:center}
 #modalContent .skill-card:hover .skill-oval{transform:translateY(-3px)}
@@ -2654,11 +2654,9 @@ function decorate(){
  }
  if(page.matches('.skills-modal')){
   title.textContent=label('技能彩蛋','Skills');
-  const icons=['codex','sql','japanese','flova','jianying','zero-to-one'];
   const cards=page.querySelectorAll('.skill-card');
   cards.forEach((card,i)=>{
    const oval=card.firstElementChild;
-   oval.style.setProperty('--symbol','url("../assets/skill-'+icons[i]+'.svg")');
    oval.querySelector('span').textContent=label(['Codex','SQL','日语 N2','Flova','剪映','从 0 到 1'][i],['Codex','SQL','Japanese N2','Flova','CapCut','0 to 1'][i]);
   });
   cards[1].click();

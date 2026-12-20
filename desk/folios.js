@@ -78,11 +78,9 @@ function decorate(){
  }
  if(page.matches('.skills-modal')){
   title.textContent=label('技能彩蛋','Skills');
-  const icons=['codex','sql','japanese','flova','jianying','zero-to-one'];
   const cards=page.querySelectorAll('.skill-card');
   cards.forEach((card,i)=>{
    const oval=card.firstElementChild;
-   oval.style.setProperty('--symbol','url("../assets/skill-'+icons[i]+'.svg")');
    oval.querySelector('span').textContent=label(['Codex','SQL','日语 N2','Flova','剪映','从 0 到 1'][i],['Codex','SQL','Japanese N2','Flova','CapCut','0 to 1'][i]);
   });
   cards[1].click();
