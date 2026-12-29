@@ -243,4 +243,22 @@ body:has(.modal-layer:not([hidden])) #tools:has([aria-pressed=true]){z-index:95}
   font-weight:700;
   text-underline-offset:5px;
 }
-#modalContent .work-slab.apartment-tour:after{content:'→'}
+#modalContent .work-slab:is(.apartment-tour,.hedwig-tab):after{content:'→'}
+#modalContent .hedwig-art{
+  min-height:220px;
+  display:grid;
+  place-items:center;
+  border:1px solid #52637670;
+  border-radius:12px;
+  background:radial-gradient(ellipse at 50% 33%, #f6f2e7, #bdd0dc);
+}
+#modalContent .hedwig-art img{display:block;width:min(58%,220px);height:auto;margin:12px auto}
+#modalContent #hedwig-preview p{margin:14px 0 0;font-size:14px;line-height:1.6}
+#modalContent #hedwig-preview a{
+  display:inline-block;
+  margin-top:12px;
+  color:#223648;
+  font-size:13px;
+  font-weight:700;
+  text-underline-offset:5px;
+}

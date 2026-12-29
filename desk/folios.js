@@ -55,23 +55,15 @@ function decorate(){
   const apartment=find('#apartment-preview');
   const apartmentImage=apartment.querySelector('img');
   gallery.append(art,apartment);page.append(gallery);
-  const cdTab=document.createElement('button');
-  cdTab.type='button';cdTab.className='work-slab cd-tab';
-  const name=label('CD播放器','CD Player');
-  cdTab.innerHTML='<span class="slab-title">'+name+'</span>';
-  find('.work-stack').append(cdTab);
-  const cd=document.createElement('div');cd.className='work-video-player cd-player';
-  const clip=document.createElement('video');
-  clip.controls=true;clip.playsInline=true;clip.preload='none';
-  clip.setAttribute('aria-label',name);clip.src='./assets/cd-player.mp4';
-  cd.append(clip);gallery.append(cd);
+  const hedwig=find('#hedwig-preview');
+  const hedwigImage=hedwig.querySelector('img');
+  gallery.append(hedwig);
   const tabs=page.querySelectorAll('button.work-slab');
   function select(i){
    tabs.forEach((t,j)=>t.setAttribute('aria-pressed',String(i===j)));
-   art.hidden=i!==0;apartment.hidden=i!==1;cd.hidden=i!==2;link.hidden=i!==0;
+   art.hidden=i!==0;apartment.hidden=i!==1;hedwig.hidden=i!==2;link.hidden=i!==0;
    if(i===1&&!apartmentImage.hasAttribute('src')) apartmentImage.src='./assets/apartment-4a-preview.jpg';
-   if(i!==2)clip.pause();
-   else clip.play().catch(()=>{clip.preload='metadata'});
+   if(i===2&&!hedwigImage.hasAttribute('src')) hedwigImage.src='./assets/hedwig-owl.png';
   }
   tabs.forEach((t,i)=>t.addEventListener('click',()=>select(i)));
   select(0);
